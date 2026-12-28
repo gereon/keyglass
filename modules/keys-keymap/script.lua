@@ -236,17 +236,47 @@ local LAYER_OPS = {
 }
 local ICON_ONLY_NAMES = { [0x2C] = "Space", [0x4F] = "Right", [0x50] = "Left", [0x51] = "Down", [0x52] = "Up" }
 
+local LEGEND_LAYOUTS = {
+  ch = {
+    [0x08] = { "E", nil, nil, "€" }, [0x1C] = { "Z" }, [0x1D] = { "Y" },
+    [0x1E] = { "1", "+" }, [0x1F] = { "2", "\"", nil, "@" }, [0x20] = { "3", "*", nil, "#" }, [0x21] = { "4", "ç" },
+    [0x22] = { "5", "%" }, [0x23] = { "6", "&" }, [0x24] = { "7", "/", nil, "|" }, [0x25] = { "8", "(" },
+    [0x26] = { "9", ")" }, [0x27] = { "0", "=" },
+    [0x2D] = { "'", "?" }, [0x2E] = { "^", "`", nil, "~" },
+    [0x2F] = { "ü", "è", nil, "[" }, [0x30] = { "¨", "!", nil, "]" },
+    [0x31] = { "$", "£", nil, "}" }, [0x32] = { "$", "£", nil, "}" },
+    [0x33] = { "ö", "é" }, [0x34] = { "ä", "à", nil, "{" }, [0x35] = { "§", "°" },
+    [0x36] = { ",", ";" }, [0x37] = { ".", ":" }, [0x38] = { "-", "_" }, [0x64] = { "<", ">", nil, "\\" },
+  },
+}
+
+local function legend_entry(kc)
+  local layout = LEGEND_LAYOUTS[module.config().legend_layout]
+  return layout and layout[kc]
+end
+
+local function letter(kc)
+  local m = legend_entry(kc)
+  return m and m[1] or string.char(65 + (kc - 0x04))
+end
+
+local function altgr_corner(kc)
+  local m = legend_entry(kc)
+  return m and m[4] and { br = { text = m[4] } } or nil
+end
+
 local function rule_from_qmk_keycode(ki, kc, src_layer, lower_default, os_name)
   kc = math.tointeger(kc)
   if not kc or kc < 2 or kc > 0xFFFF then return nil end
 
   -- Standard letter A..Z (0x04..0x1D)
   if kc >= 0x04 and kc <= 0x1D then
-    local ch = string.char(65 + (kc - 0x04))
+    local ch = letter(kc)
     return {
       key = ki,
       label = lower_default and string.lower(ch) or ch,
       shift_case = lower_default,
+      corners = altgr_corner(kc),
       color = (src_layer and src_layer > 0) and "#7ae7ff" or nil,
     }
   end
@@ -259,7 +289,7 @@ local function rule_from_qmk_keycode(ki, kc, src_layer, lower_default, os_name)
     elseif kc == 0xE3 or kc == 0xE7 then
       m = os_mod_entry("gui", os_name)
     else
-      m = HID_MAP[kc]
+      m = legend_entry(kc) or HID_MAP[kc]
     end
     if m then
       return {
@@ -267,6 +297,7 @@ local function rule_from_qmk_keycode(ki, kc, src_layer, lower_default, os_name)
         label = m[1],
         shifted = m[2],
         icon = m[3],
+        corners = altgr_corner(kc),
         color = (src_layer and src_layer > 0) and "#ffd166" or nil,
       }
     end
@@ -280,12 +311,12 @@ local function rule_from_qmk_keycode(ki, kc, src_layer, lower_default, os_name)
     local col = (src_layer and src_layer > 0) and "#7ae7ff" or nil
     -- Pure Shift + symbol/number renders directly as the shifted glyph (`~`, `#`, `$`, `{`, `}`, `(`, `)`, `<`, `>`, `*`, `%`, `!`, `?`, `"`, `:`, `|`, `+`, `^`, `&`, `@`)!
     if (mods & 0x0F) == 2 then
-      local hm = HID_MAP[base]
+      local hm = legend_entry(base) or HID_MAP[base]
       if hm and hm[2] then
         return { key = ki, label = hm[2], color = col }
       end
       if base >= 0x04 and base <= 0x1D then
-        return { key = ki, label = string.char(65 + (base - 0x04)), color = col }
+        return { key = ki, label = letter(base), color = col }
       end
     end
     -- Special macOS Opt+[ / Opt+] smart quotes
@@ -301,9 +332,10 @@ local function rule_from_qmk_keycode(ki, kc, src_layer, lower_default, os_name)
     -- Spell the actual binding using the cap font, which has no Apple modifier glyphs.
     local key
     if base >= 0x04 and base <= 0x1D then
-      key = string.char(65 + base - 0x04)
+      key = letter(base)
     else
-      key = ICON_ONLY_NAMES[base] or (HID_MAP[base] and HID_MAP[base][1]) or string.format("%X", base)
+      local hm = legend_entry(base) or HID_MAP[base]
+      key = ICON_ONLY_NAMES[base] or (hm and hm[1]) or string.format("%X", base)
     end
     local mod = mod_short(mods, os_name)
     return { key = ki, label = mod .. ((#mod + #key > 9) and " " or "+") .. key, color = col }

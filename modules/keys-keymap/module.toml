@@ -34,6 +34,13 @@ default = "auto"
 options = ["auto", "macos", "windows", "linux"]
 
 [[settings]]
+key = "legend_layout"
+label = "Legend Layout"
+kind = "select"
+default = "us"
+options = ["us", "ch"]
+
+[[settings]]
 key = "lowercase_default"
 label = "Lowercase Letters When Unshifted"
 kind = "boolean"
