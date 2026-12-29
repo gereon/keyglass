@@ -265,6 +265,29 @@ local function altgr_corner(kc)
   return m and m[4] and { br = { text = m[4] } } or nil
 end
 
+local function us_character(kc)
+  if kc >= 0x04 and kc <= 0x1D then return string.char(65 + (kc - 0x04)) end
+  return HID_MAP[kc] and HID_MAP[kc][1]
+end
+
+local function publish_character_keys()
+  local layout = LEGEND_LAYOUTS[module.config().legend_layout]
+  if not layout then
+    bus.publish("keys/legend_layout", nil, true)
+    return
+  end
+  local typed_by = {}
+  for kc, entry in pairs(layout) do typed_by[entry[1]] = kc end
+  local moved = {}
+  for kc in pairs(layout) do
+    local character = us_character(kc)
+    if character and typed_by[character] ~= kc then
+      moved[tostring(kc)] = typed_by[character] or false
+    end
+  end
+  bus.publish("keys/legend_layout", { moved = moved }, true)
+end
+
 local function rule_from_qmk_keycode(ki, kc, src_layer, lower_default, os_name)
   kc = math.tointeger(kc)
   if not kc or kc < 2 or kc > 0xFFFF then return nil end
@@ -680,6 +703,7 @@ local function publish_keymap()
 end
 
 function on_init()
+  publish_character_keys()
   read_host_connection(bus.get("host/connection"))
   local ap = bus.get("profiles/active")
   if type(ap) == "table" then active_profile = ap end

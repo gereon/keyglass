@@ -4,7 +4,15 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 fn legends(layout: Option<&str>, keycodes: &[u16]) -> Vec<Value> {
+    faces(layout, keycodes, &[])
+}
+
+fn faces(layout: Option<&str>, keycodes: &[u16], retained: &[(&str, Value)]) -> Vec<Value> {
     let bus = Broker::new("fixture");
+    for (topic, payload) in retained {
+        bus.publish(*topic, payload.clone(), PublishOptions::retained())
+            .unwrap();
+    }
     let keys: Vec<Value> = keycodes
         .iter()
         .map(|kc| json!({"keycode": kc, "source_layer": 0}))
@@ -18,7 +26,7 @@ fn legends(layout: Option<&str>, keycodes: &[u16]) -> Vec<Value> {
     let modules = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../modules");
     let registry = ModuleRegistry::new(modules, PathBuf::new(), PathBuf::new(), PathBuf::new());
     let mut runtime = ModuleRuntime::new(bus.clone(), KeyboardGeometry::build(FrameLayout::Iso));
-    let states = ["keys-keymap", "keys-renderer"].map(|id| {
+    let states = ["keys-keymap", "keys-renderer", "keys-shortcuts"].map(|id| {
         let config = layout
             .filter(|_| id == "keys-keymap")
             .map(|l| ("legend_layout".to_owned(), json!(l)));
@@ -83,4 +91,45 @@ fn default_layout_stays_us() {
     assert_eq!(faces[1]["shifted"], "@");
     assert_eq!(faces[2]["label"], "[");
     assert!(faces[1]["corners"].is_null());
+}
+
+#[test]
+fn shortcut_hints_sit_on_the_key_that_types_the_character() {
+    let ctrl = |key: &str, usage: u16, label: &str| json!({"keyCode": key, "usage": usage, "mods": 1, "label": label});
+    let ctrl_held = [
+        (
+            "host/connection",
+            json!({"connected": true, "host_platform": "linux"}),
+        ),
+        (
+            "keyboard/state",
+            json!({"qmk_state_valid": true, "effective_mods": 1}),
+        ),
+        (
+            "host/app/shortcuts",
+            json!({"scope": "os", "overlays": [
+                ctrl("KC_Z", 0x1D, "Undo"),
+                ctrl("KC_Y", 0x1C, "Redo"),
+                ctrl("KC_C", 0x06, "Copy"),
+                ctrl("KC_MINS", 0x2D, "Zoom out"),
+                ctrl("KC_SLSH", 0x38, "Comment"),
+                ctrl("KC_F5", 0x3E, "Reload"),
+            ]}),
+        ),
+    ];
+    let keys = [0x1C, 0x1D, 0x06, 0x2D, 0x38, 0x3E];
+    let labels = |layout| -> Vec<String> {
+        faces(layout, &keys, &ctrl_held)
+            .iter()
+            .map(|f| f["label"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(
+        labels(Some("ch")),
+        ["Undo", "Redo", "Copy", "'", "Zoom out", "Reload"]
+    );
+    assert_eq!(
+        labels(None),
+        ["Redo", "Undo", "Copy", "Zoom out", "Comment", "Reload"]
+    );
 }
