@@ -132,4 +132,18 @@ fn shortcut_hints_sit_on_the_key_that_types_the_character() {
         labels(None),
         ["Redo", "Undo", "Copy", "Zoom out", "Comment", "Reload"]
     );
+    let corner = |face: &Value| face["corners"]["tl"]["text"].clone();
+    let shown = faces(Some("ch"), &keys, &ctrl_held);
+    assert_eq!(
+        shown.iter().map(corner).collect::<Vec<_>>(),
+        [
+            json!("z"),
+            json!("y"),
+            json!("c"),
+            Value::Null,
+            json!("-"),
+            json!("F5")
+        ],
+        "a hint keeps the key's own legend in the corner, and a key without a hint has none"
+    );
 }

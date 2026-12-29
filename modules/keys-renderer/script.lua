@@ -51,6 +51,8 @@ local MAX_SIGNAL_MS = 60000
 -- Detail sits inset from the keycap edge: anything at the edge makes parallax and viewing-angle
 -- offsets obvious. Corner slots are this fraction of the key size in from each edge.
 local CORNER_INSET = 0.22
+local KEPT_KEY_SIZE = 18
+local KEPT_KEY_COLOR = "#dfe5f0"
 -- The cooldown clock and progress ring stay this fraction of the half-size in from the edge.
 local RING_FRAC = 0.80
 
@@ -1103,7 +1105,7 @@ local function fit_label(text, limit)
   return text:sub(1, cut - 1) .. "."
 end
 
--- One inset corner slot. `item` is text, or { text | icon | dot = true | dot = "on"/"off", color }.
+-- One inset corner slot. `item` is text, or { text | icon | dot = true | dot = "on"/"off", color, size }.
 local function draw_corner(ctx, corner, item, rx, ry, r, col, alpha)
   if item == nil or item == false then return end
   alpha = alpha or 1.0
@@ -1125,8 +1127,9 @@ local function draw_corner(ctx, corner, item, rx, ry, r, col, alpha)
     local t = fit_label(tostring(item.text), 8)
     local align = right and "right" or "left"
     -- Text hangs from the slot like a superscript (or sits on it, at the bottom).
-    local ty = bottom and (cy - 13) or (cy - 7)
-    ctx:text(cx, ty, t, 13, { c[1], c[2], c[3], 0.95 * alpha }, align)
+    local size = tonumber(item.size) or 13
+    local ty = bottom and (cy - size) or (cy - 7)
+    ctx:text(cx, ty, t, size, { c[1], c[2], c[3], 0.95 * alpha }, align)
   end
 end
 
@@ -1146,7 +1149,7 @@ end
 -- model in words.
 local META = { key = true, keys = true, group = true, action = true, mode = true, priority = true,
   when = true, mods = true, corner = true, hide = true, sub = true, toggled = true, source = true, name = true,
-  order = true, binding = true }
+  order = true, binding = true, keep_key = true }
 local LEGEND_PARTS = { "label", "shifted", "icon", "image", "shift_case" }
 
 -- The person's own rules (Custom Legends). At equal specificity they apply after modules' rules.
@@ -1372,6 +1375,35 @@ local function apply_availability(ki, face)
   return face
 end
 
+-- A provider or rule with `keep_key = true` replaces the legend but keeps the key's own one, small
+-- and neutral, in the top-left corner, so a hint never hides which key it is on.
+local function with_key_corner(face, lst)
+  if not face or face.blank or (face.corners and face.corners.tl) then return face end
+  local own, kept = nil, false
+  for _, m in ipairs(lst) do
+    if m.matched and m.base then
+      own = apply_rule(own, m.rule, m.mode)
+    elseif m.matched and (m.rule.label or m.rule.icon) then
+      kept = m.rule.keep_key or (m.rule.keep_key == nil and m.prov.keep_key) or false
+    end
+  end
+  if not kept or not own or own.blank then return face end
+  local corner = nil
+  if type(own.icon) == "string" and #own.icon > 0 then
+    if own.icon ~= face.icon then corner = { icon = own.icon } end
+  elseif own.label ~= nil and own.label ~= "" and own.label ~= face.label then
+    local text = tostring(own.label)
+    corner = { text = text, size = utf8.len(text) == 1 and KEPT_KEY_SIZE or nil }
+  end
+  if corner then
+    corner.color = KEPT_KEY_COLOR
+    local corners = { tl = corner }
+    for slot, item in pairs(face.corners or {}) do corners[slot] = item end
+    face.corners = corners
+  end
+  return face
+end
+
 local function resolve_faces(mod_mask)
   local wanted, any_clock, any_held = scan_provider_needs()
   uses_held = any_held
@@ -1382,7 +1414,7 @@ local function resolve_faces(mod_mask)
     if #lst > 1 then sort_matches(lst) end
     local face = nil
     for _, m in ipairs(lst) do face = apply_rule(face, m.rule, m.mode) end
-    faces[ki] = apply_availability(ki, face)
+    faces[ki] = apply_availability(ki, with_key_corner(face, lst))
   end
   -- Keep runtime subscriptions in step with the topics conditions mention (capped).
   local count = 0
@@ -1506,7 +1538,7 @@ handle_inspect = function(p)
     table.insert(steps, step)
   end
   local out_face = {}
-  for k2, v2 in pairs(apply_availability(ki, face) or {}) do
+  for k2, v2 in pairs(apply_availability(ki, with_key_corner(face, lst)) or {}) do
     if type(v2) ~= "function" then out_face[k2] = v2 end
   end
   local sg = signal_fx(ki)

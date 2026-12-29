@@ -37,6 +37,8 @@ Every key has a small screen under it. `keys-renderer` decides what each screen 
   charges = 2, max_charges = 3, progress_style = "ring" | "edge",
   ult_pct = 62,
   tile_bg = true,                     -- opt-in full-keycap frame
+  keep_key = true,                    -- default from the provider; a new label or icon keeps the key's own
+                                      -- legend small in the top-left corner, unless that slot is taken
 }
 ```
 

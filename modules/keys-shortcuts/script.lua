@@ -64,7 +64,7 @@ local function publish()
   -- specific than a rule that only waits for the modifiers. Generic OS hints have no app.
   local when = pack and pack_is_app_specific(pack) and type(pack.app) == "string" and #pack.app > 0
     and { app = pack.app } or nil
-  bus.publish("keys/providers/shortcuts", { priority = 30, mode = "patch", rules = rules, when = when }, true)
+  bus.publish("keys/providers/shortcuts", { priority = 30, mode = "patch", keep_key = true, rules = rules, when = when }, true)
 end
 
 local function read_platform(p)
